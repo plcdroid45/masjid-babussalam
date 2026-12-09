@@ -1,6 +1,6 @@
-# Keuangan Masjid Babussalam
+# Website Masjid Babussalam
 
-Website keuangan **Masjid Babussalam**, Jl. Sidodadi, Sudo, Sidodadi, Kec. Candi, Kabupaten Sidoarjo, Jawa Timur 61271.
+Website **Masjid Babussalam**, Jl. Sidodadi, Sudo, Sidodadi, Kec. Candi, Kabupaten Sidoarjo, Jawa Timur 61271.
 
 - **Tampilan web**: file statis di repo ini, di-hosting gratis di **GitHub Pages**.
 - **Database**: satu **Google Sheet** milik takmir.
@@ -9,10 +9,16 @@ Website keuangan **Masjid Babussalam**, Jl. Sidodadi, Sudo, Sidodadi, Kec. Candi
 
 Tidak perlu Supabase, Vercel, atau server berbayar.
 
+Website terdiri dari dua bagian:
+
+- **Beranda untuk umum** (`index.html`): profil masjid, jadwal sholat otomatis (kriteria Kemenag RI) dan hitung mundur sholat berikutnya, agenda kegiatan, berita & pengumuman, info rekening infaq, dan peta lokasi. **Tidak menampilkan data keuangan apa pun.**
+- **Keuangan pengurus** (`keuangan.html`): kas masjid, hanya bisa dibuka setelah login (bisa dibuka untuk umum hanya jika admin menyalakan "akses publik" di Pengaturan).
+
 ## Fitur
 
 | Fitur | Keterangan |
 |---|---|
+| Beranda website | Jadwal sholat, kegiatan, berita & pengumuman, rekening infaq, foto sampul, peta. Diisi dari menu **Konten Website** dan **Pengaturan** |
 | Dashboard | Saldo kas, pemasukan, pengeluaran, surplus/defisit bulan terpilih; grafik 12 bulan; sumber pemasukan & penggunaan dana per kategori; peta lokasi |
 | Transaksi | Filter tanggal, jenis, kategori, cari; tambah, ubah, hapus; ekspor Excel |
 | Lampiran bukti | Sampai 5 foto/PDF per transaksi. Foto dikecilkan otomatis, PDF maks 5 MB. Tersimpan privat di Google Drive, ditampilkan lewat website |
@@ -21,7 +27,8 @@ Tidak perlu Supabase, Vercel, atau server berbayar.
 | Rekap tahunan | Per bulan dan per kategori |
 | Profil & Lokasi | Alamat, peta Google Maps, tombol petunjuk arah |
 | Pengguna | Admin, Bendahara, Jamaah |
-| Pengaturan | Nama masjid, alamat kop, alamat lengkap, koordinat peta, kontak, nama ketua & bendahara, saldo awal, akses publik, kategori |
+| Konten Website | Admin & bendahara menulis berita, pengumuman, dan kegiatan (dengan 1 foto), bisa disimpan sebagai draf |
+| Pengaturan | Slogan, deskripsi, rekening infaq, foto sampul beranda, nama masjid, alamat kop, alamat lengkap, koordinat peta, kontak, nama ketua & bendahara, saldo awal, akses publik, kategori |
 | Riwayat | Catatan siapa menambah/mengubah/menghapus apa, termasuk nilai sebelum dan sesudah |
 
 ### Hak akses
@@ -31,7 +38,7 @@ Tidak perlu Supabase, Vercel, atau server berbayar.
 | Admin | Ya | Ya | Semua | Ya | Ya |
 | Bendahara | Ya | Ya | Hanya yang dia input | Tidak | Tidak |
 | Jamaah | Ya | Tidak | Tidak | Tidak | Tidak |
-| Tanpa login | Ya, jika "akses publik" aktif | Tidak | Tidak | Tidak | Tidak |
+| Tanpa login | Hanya beranda; data kas hanya jika "akses publik" dinyalakan | Tidak | Tidak | Tidak | Tidak |
 
 ---
 
@@ -64,7 +71,7 @@ Edit [`assets/config.js`](assets/config.js), ganti `PASTE_URL_APPS_SCRIPT_DI_SIN
 
 1. Repo harus **public** (data keuangan tidak ada di repo, hanya di Google Sheet; password tersimpan sebagai hash).
 2. **Settings → Pages**: Source **Deploy from a branch**, Branch **main**, folder **/ (root)** → **Save**.
-3. Tunggu 1–2 menit. Alamat: `https://plcdroid45.github.io/masjid-babussalam/`
+3. Tunggu 1–2 menit. Beranda: `https://plcdroid45.github.io/masjid-babussalam/`, keuangan: `https://plcdroid45.github.io/masjid-babussalam/keuangan.html`
 
 ### Langkah 5 — Mulai pakai
 
@@ -72,6 +79,8 @@ Edit [`assets/config.js`](assets/config.js), ganti `PASTE_URL_APPS_SCRIPT_DI_SIN
 2. **Pengaturan**: isi nama Ketua Takmir dan Bendahara, **saldo awal** kas beserta tanggalnya. Alamat dan titik peta sudah terisi dari Google Maps.
 3. **Kategori**: sesuaikan daftar pemasukan/pengeluaran.
 4. **Pengguna**: buat akun bendahara, dan akun jamaah bila perlu.
+5. **Pengaturan → Landing page**: isi slogan, deskripsi, rekening infaq, dan unggah foto sampul masjid.
+6. **Konten Website**: tambahkan jadwal kegiatan rutin, berita, dan pengumuman untuk beranda.
 
 ---
 
@@ -80,7 +89,7 @@ Edit [`assets/config.js`](assets/config.js), ganti `PASTE_URL_APPS_SCRIPT_DI_SIN
 URL harus tetap sama: **Terapkan → Kelola deployment → ikon pensil → Versi: Versi baru → Terapkan**.
 (Jangan "Deployment baru", karena URL-nya akan berubah.)
 
-Setelah mengubah CSS/JS di repo, naikkan angka `?v=` di `index.html` agar browser jamaah memuat versi terbaru.
+Setelah mengubah CSS/JS di repo, naikkan angka `?v=` di `index.html` / `keuangan.html` agar browser jamaah memuat versi terbaru.
 
 ## Catatan
 
@@ -98,8 +107,10 @@ npm run dev   # buka http://localhost:8080 (data tiruan, hilang saat server dima
 ## Struktur
 
 ```
-index.html            halaman utama
-assets/app.js         logika tampilan
+index.html            beranda untuk umum (landing page)
+assets/landing.*      gaya & logika beranda (jadwal sholat, konten)
+keuangan.html         aplikasi keuangan (login)
+assets/app.js         logika aplikasi keuangan
 assets/style.css      gaya (sama dengan website Masjid Muttahidin)
 assets/config.js      URL Apps Script  <- diisi saat pemasangan
 assets/vendor/        Chart.js dan SheetJS (Excel)

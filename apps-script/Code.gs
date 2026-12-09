@@ -15,6 +15,7 @@ var SHEETS = {
   KATEGORI: 'Kategori',
   PENGGUNA: 'Pengguna',
   PENGATURAN: 'Pengaturan',
+  KONTEN: 'Konten',
   LOG: 'Log'
 };
 
@@ -24,6 +25,7 @@ var HEADERS = {
   Kategori: ['jenis', 'nama', 'urutan', 'aktif'],
   Pengguna: ['username', 'nama', 'peran', 'salt', 'hash', 'aktif', 'dibuat_pada', 'login_terakhir'],
   Pengaturan: ['kunci', 'nilai'],
+  Konten: ['id', 'jenis', 'judul', 'tanggal', 'waktu', 'isi', 'foto', 'tampil', 'dibuat_oleh', 'dibuat_pada', 'diubah_pada'],
   Log: ['waktu', 'username', 'aksi', 'detail']
 };
 
@@ -35,11 +37,18 @@ var PENGATURAN_DEFAULT = [
   ['nama_bendahara', ''],
   ['saldo_awal', '0'],
   ['tanggal_saldo_awal', ''],
-  ['akses_publik', 'YA'],
+  ['akses_publik', 'TIDAK'],
   ['koordinat', '-7.4568037,112.6795756'],
   ['maps_url', 'https://maps.app.goo.gl/9DgaKYH7yvNoYFLG7'],
-  ['telepon', '']
+  ['telepon', ''],
+  ['deskripsi', 'Masjid Babussalam adalah rumah ibadah dan pusat kegiatan umat Islam di Desa Sidodadi, Kecamatan Candi, Sidoarjo. Masjid terbuka untuk sholat berjamaah lima waktu, sholat Jumat, kajian, dan kegiatan sosial bersama warga.'],
+  ['slogan', 'Memakmurkan masjid, menguatkan ukhuwah'],
+  ['rekening_bank', ''],
+  ['rekening_nomor', ''],
+  ['rekening_atas_nama', ''],
+  ['foto_sampul', '']
 ];
+var JENIS_KONTEN = ['berita', 'pengumuman', 'kegiatan'];
 var KUNCI_PENGATURAN = PENGATURAN_DEFAULT.map(function (r) { return r[0]; });
 
 var PERAN = ['admin', 'bendahara', 'jamaah'];
@@ -83,9 +92,20 @@ function setup() {
 
   var set = ss.getSheetByName(SHEETS.PENGATURAN);
   if (set.getLastRow() < 2) {
-    var tgl = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+    var n = new Date();
+    var tgl = Utilities.formatDate(new Date(n.getFullYear(), n.getMonth(), 0, 12), TZ, 'yyyy-MM-dd');
     var rowsSet = PENGATURAN_DEFAULT.map(function (r) { return [r[0], r[0] === 'tanggal_saldo_awal' ? tgl : r[1]]; });
     set.getRange(2, 1, rowsSet.length, 2).setValues(rowsSet);
+  }
+
+  var kon = ss.getSheetByName(SHEETS.KONTEN);
+  kon.getRange('A:A').setNumberFormat('@');
+  kon.getRange('D:E').setNumberFormat('@');
+  if (kon.getLastRow() < 2) {
+    kon.appendRow([newId_(), 'pengumuman', 'Website resmi Masjid Babussalam telah hadir',
+      Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), '',
+      'Assalamu\'alaikum warahmatullahi wabarakatuh. Mulai hari ini informasi jadwal sholat, kegiatan, dan pengumuman Masjid Babussalam dapat dilihat melalui website ini. Pengurus dapat menambahkan berita dan kegiatan dari menu Konten Website.',
+      '[]', 'YA', 'admin', nowStr_(), '']);
   }
 
   var usr = ss.getSheetByName(SHEETS.PENGGUNA);
@@ -196,8 +216,10 @@ var ACTIONS = {
   /** Data awal: profil masjid, kategori, status login. Selalu boleh dipanggil. */
   info: function (req, user) {
     var s = settings_();
+    var p = publicSettings_(s);
+    if (!user && !isYa_(s.akses_publik)) { delete p.saldo_awal; delete p.tanggal_saldo_awal; }
     return {
-      pengaturan: publicSettings_(s),
+      pengaturan: p,
       akses_publik: isYa_(s.akses_publik),
       kategori: listKategori_(),
       user: user ? publicUser_(user) : null
@@ -373,7 +395,7 @@ var ACTIONS = {
     if (!String(d.nama_masjid == null ? cur.nama_masjid : d.nama_masjid).trim()) throw new Error('Nama masjid wajib diisi.');
     return withLock_(function () {
       writeAll_(SHEETS.PENGATURAN, KUNCI_PENGATURAN.map(function (k) {
-        var v = d[k] == null ? (cur[k] == null ? '' : cur[k]) : d[k];
+        var v = (d[k] == null || k === 'foto_sampul') ? (cur[k] == null ? '' : cur[k]) : d[k];
         if (k === 'saldo_awal') v = Math.round(Number(v) || 0);
         if (k === 'tanggal_saldo_awal') v = tgl;
         if (k === 'akses_publik') v = isYa_(v) ? 'YA' : 'TIDAK';
@@ -435,6 +457,107 @@ var ACTIONS = {
     });
   },
 
+  /** Data landing page: profil masjid + konten yang tampil. Tanpa data keuangan. */
+  publik: function () {
+    var s = publicSettings_(settings_());
+    delete s.saldo_awal; delete s.tanggal_saldo_awal; delete s.akses_publik;
+    var konten = listKonten_().filter(function (k) { return k.tampil; }).map(function (k) {
+      return { id: k.id, jenis: k.jenis, judul: k.judul, tanggal: k.tanggal, waktu: k.waktu, isi: k.isi, ada_foto: !!k.foto.length };
+    });
+    return { pengaturan: s, konten: konten };
+  },
+
+  /** Gambar publik: foto sampul atau foto konten yang tampil. */
+  gambar: function (req) {
+    var fid = '';
+    if (req.sampul) fid = String(settings_().foto_sampul || '');
+    else {
+      var k = listKonten_().filter(function (x) { return x.id === String(req.id) && x.tampil; })[0];
+      if (k && k.foto.length) fid = k.foto[0].id;
+    }
+    if (!fid) throw new Error('Gambar tidak ditemukan.');
+    var blob = DriveApp.getFileById(fid).getBlob();
+    return { mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) };
+  },
+
+  konten: function (req, user) {
+    requireLogin_(user);
+    if (user.peran === 'jamaah') throw new Error('Akun jamaah hanya bisa melihat.');
+    return listKonten_();
+  },
+
+  simpanKonten: function (req, user) {
+    requireLogin_(user);
+    if (user.peran === 'jamaah') throw new Error('Akun jamaah hanya bisa melihat.');
+    var d = req.data || {};
+    var jenis = JENIS_KONTEN.indexOf(d.jenis) >= 0 ? d.jenis : '';
+    if (!jenis) throw new Error('Jenis konten tidak valid.');
+    var judul = String(d.judul || '').trim().substr(0, 150);
+    if (!judul) throw new Error('Judul wajib diisi.');
+    var tanggal = String(d.tanggal || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) throw new Error('Tanggal tidak valid.');
+    var waktu = String(d.waktu || '').trim().substr(0, 60);
+    var isi = String(d.isi || '').trim().substr(0, 5000);
+    var tampil = d.tampil === false ? 'TIDAK' : 'YA';
+    var baru = d.fotoBaru && d.fotoBaru.data ? simpanFile_(d.fotoBaru, tanggal) : null;
+    if (baru && baru.mime === 'application/pdf') { buangFile_(baru.id); throw new Error('Foto harus berupa gambar.'); }
+    try {
+      return withLock_(function () {
+        var sh = sheet_(SHEETS.KONTEN);
+        ensureHeader_(sh, SHEETS.KONTEN);
+        if (d.id) {
+          var idx = findRowIndex_(sh, 0, d.id);
+          if (idx < 0) throw new Error('Konten tidak ditemukan.');
+          var old = normKonten_(rowToObj_(HEADERS.Konten, sh.getRange(idx, 1, 1, HEADERS.Konten.length).getValues()[0]));
+          if (user.peran !== 'admin' && old.dibuat_oleh !== user.username) throw new Error('Bendahara hanya bisa mengubah konten yang dia buat.');
+          var foto = old.foto;
+          if (baru || d.hapusFoto) { foto.forEach(function (a) { buangFile_(a.id); }); foto = baru ? [baru] : []; }
+          sh.getRange(idx, 2, 1, 7).setValues([[jenis, judul, tanggal, waktu, isi, JSON.stringify(foto), tampil]]);
+          sh.getRange(idx, 11).setValue(nowStr_());
+          log_(user.username, 'ubah_konten', judul);
+          return { id: d.id };
+        }
+        var id = newId_();
+        sh.appendRow([id, jenis, judul, tanggal, waktu, isi, JSON.stringify(baru ? [baru] : []), tampil, user.username, nowStr_(), '']);
+        log_(user.username, 'tambah_konten', judul);
+        return { id: id };
+      });
+    } catch (err) {
+      if (baru) buangFile_(baru.id);
+      throw err;
+    }
+  },
+
+  hapusKonten: function (req, user) {
+    requireAdmin_(user);
+    return withLock_(function () {
+      var sh = sheet_(SHEETS.KONTEN);
+      var idx = findRowIndex_(sh, 0, req.id);
+      if (idx < 0) throw new Error('Konten tidak ditemukan.');
+      var old = normKonten_(rowToObj_(HEADERS.Konten, sh.getRange(idx, 1, 1, HEADERS.Konten.length).getValues()[0]));
+      sh.deleteRow(idx);
+      old.foto.forEach(function (a) { buangFile_(a.id); });
+      log_(user.username, 'hapus_konten', old.judul);
+      return true;
+    });
+  },
+
+  /** Unggah / hapus foto sampul landing page. */
+  simpanSampul: function (req, user) {
+    requireAdmin_(user);
+    var lama = String(settings_().foto_sampul || '');
+    var baru = req.foto && req.foto.data ? simpanFile_(req.foto, Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd')) : null;
+    if (baru && baru.mime === 'application/pdf') { buangFile_(baru.id); throw new Error('Foto sampul harus berupa gambar.'); }
+    return withLock_(function () {
+      var cur = settings_();
+      cur.foto_sampul = baru ? baru.id : '';
+      writeAll_(SHEETS.PENGATURAN, KUNCI_PENGATURAN.map(function (k) { return [k, cur[k] == null ? '' : String(cur[k])]; }));
+      if (lama) buangFile_(lama);
+      log_(user.username, baru ? 'ganti_sampul' : 'hapus_sampul', '');
+      return { ada_sampul: !!baru };
+    });
+  },
+
   log: function (req, user) {
     requireAdmin_(user);
     var names = userNames_();
@@ -488,6 +611,8 @@ function publicSettings_(s) {
   o.tanggal_saldo_awal = dateStr_(s.tanggal_saldo_awal);
   o.saldo_awal = Number(s.saldo_awal) || 0;
   o.akses_publik = isYa_(s.akses_publik);
+  o.ada_sampul = !!o.foto_sampul;
+  delete o.foto_sampul;
   return o;
 }
 
@@ -496,7 +621,14 @@ function publicSettings_(s) {
  * ============================================================ */
 
 function sheet_(name) {
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(name);
+  if (!sh && name === SHEETS.KONTEN) {
+    sh = ss.insertSheet(name);
+    ensureHeader_(sh, name);
+    sh.getRange('A:A').setNumberFormat('@');
+    sh.getRange('D:E').setNumberFormat('@');
+  }
   if (!sh) throw new Error('Sheet "' + name + '" belum ada. Jalankan fungsi setup.');
   return sh;
 }
@@ -555,6 +687,27 @@ function listTrx_() {
 
 function ringkas_(t) {
   return { tanggal: t.tanggal, jenis: t.jenis, kategori: t.kategori, uraian: t.uraian, keterangan: t.keterangan, jumlah: t.jumlah, lampiran: t.lampiran.length };
+}
+
+function normKonten_(k) {
+  k.id = String(k.id);
+  k.jenis = String(k.jenis || 'berita');
+  k.judul = String(k.judul || '');
+  k.tanggal = dateStr_(k.tanggal);
+  k.waktu = String(k.waktu || '');
+  k.isi = String(k.isi || '');
+  k.foto = parseLampiran_(k.foto);
+  k.tampil = k.tampil === '' ? true : isYa_(k.tampil);
+  k.dibuat_oleh = String(k.dibuat_oleh || '');
+  k.dibuat_pada = dateTimeStr_(k.dibuat_pada);
+  k.diubah_pada = dateTimeStr_(k.diubah_pada);
+  return k;
+}
+
+function listKonten_() {
+  return readAll_(SHEETS.KONTEN).map(normKonten_).sort(function (a, b) {
+    return a.tanggal === b.tanggal ? (a.dibuat_pada < b.dibuat_pada ? 1 : -1) : (a.tanggal < b.tanggal ? 1 : -1);
+  });
 }
 
 function listKategori_() {

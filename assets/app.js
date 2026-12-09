@@ -72,6 +72,9 @@ const ICON = {
   nav: '<path d="m3 11 19-9-9 19-2-8z"/>',
   phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
   refresh: '<path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
+  home: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
   mosque: '<path d="M12 2c-.8 1-1 1.6-1 2.2 0 .6.4 1 1 1s1-.4 1-1c0-.6-.2-1.2-1-2.2zM12 6c-2.5 1.7-5 3.3-5 6.5V21h10v-8.5C17 9.3 14.5 7.7 12 6zM3 10v11h2V10l-1-1.5zM21 10v11h-2V10l1-1.5zM10 21v-4a2 2 0 0 1 4 0v4"/>',
 };
 const ic = (name, size = 18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[name]}</svg>`;
@@ -191,7 +194,7 @@ function renderLogin(msg = "") {
       <div class="small" style="opacity:.6">&copy; ${new Date().getFullYear()} Takmir ${esc(nama())}</div>
     </div>
     <div class="login-form">
-      ${S.publik ? `<a class="login-back" href="#/dashboard">← Lihat laporan tanpa login</a>` : ""}
+      <a class="login-back" href="${S.publik ? "#/dashboard" : "index.html"}">${S.publik ? "← Lihat laporan tanpa login" : "← Kembali ke beranda website"}</a>
       <form class="login-card" id="loginForm" autocomplete="on">
         <h2>Masuk</h2>
         <div class="sub">Silakan masuk dengan akun yang diberikan pengurus.</div>
@@ -229,6 +232,7 @@ const ROUTES = {
   "buku-kas": { title: "Buku Kas Umum", icon: "book", render: viewBukuKas },
   rekap: { title: "Rekap Tahunan", icon: "hash", render: viewRekap },
   profil: { title: "Profil & Lokasi", icon: "pin", render: viewProfil },
+  konten: { title: "Konten Website", icon: "globe", render: viewKonten, writer: true },
   kategori: { title: "Kategori", icon: "tag", render: viewKategori, admin: true },
   pengguna: { title: "Pengguna & Hak Akses", icon: "users", render: viewPengguna, admin: true },
   pengaturan: { title: "Pengaturan", icon: "gear", render: viewPengaturan, admin: true },
@@ -254,7 +258,8 @@ function renderShell() {
         <div class="sec">Laporan</div>
         ${link("laporan")}${link("buku-kas")}${link("rekap")}
         <div class="sec">Masjid</div>
-        ${link("profil")}
+        ${link("profil")}${canAdd() ? link("konten") : ""}
+        <a href="index.html" target="_blank" rel="noopener">${ic("home")} Beranda Website</a>
         ${isAdmin() ? `<div class="sec">Administrasi</div>${link("kategori")}${link("pengguna")}${link("pengaturan")}${link("log")}` : ""}
         ${S.me ? `<div class="sec">Akun</div>${link("akun")}<a href="#" id="logout">${ic("out")} Keluar</a>` : ""}
       </nav>
@@ -290,7 +295,7 @@ window.addEventListener("hashchange", () => {
 async function route() {
   const { name, qs } = currentRoute();
   const r = ROUTES[name];
-  if (!r || (r.admin && !isAdmin()) || (r.login && !S.me)) { location.hash = "#/dashboard"; return; }
+  if (!r || (r.admin && !isAdmin()) || (r.login && !S.me) || (r.writer && !canAdd())) { location.hash = "#/dashboard"; return; }
   $$(".nav a[data-r]").forEach((a) => a.classList.toggle("active", a.dataset.r === name));
   $("#sidebar")?.classList.remove("open");
   $("#pageTitle").textContent = r.title;
@@ -555,10 +560,10 @@ async function openLampiran(trxId, a) {
     box.innerHTML = `<button class="close">&times;</button><div class="alert err">${esc(errMsg(e))}</div>`;
   }
 }
-async function compressImage(file) {
+async function compressImage(file, max = 1600) {
   const bmp = await createImageBitmap(file).catch(() => null);
   if (!bmp) throw new Error(`${file.name}: format foto tidak didukung. Gunakan JPG atau PNG.`);
-  const max = 1600, k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const cv = document.createElement("canvas");
   cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
   cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
@@ -879,6 +884,69 @@ async function viewProfil(v) {
   </div>`;
 }
 
+// ---------- Konten website (berita, pengumuman, kegiatan) ----------
+const JENIS_KONTEN = { berita: "Berita", pengumuman: "Pengumuman", kegiatan: "Kegiatan" };
+async function viewKonten(v) {
+  const rows = await api("konten");
+  v.innerHTML = `
+  <div class="alert info">Konten di sini tampil di <a href="index.html" target="_blank" rel="noopener"><b>beranda website</b></a> untuk jamaah. Data keuangan tidak pernah tampil di beranda.</div>
+  <div class="card"><div class="hd"><h3>Berita, Pengumuman & Kegiatan (${rows.length})</h3>
+    <div class="toolbar"><button class="btn primary sm" data-new="kegiatan">${ic("plus", 16)} Kegiatan</button><button class="btn sm" data-new="berita">${ic("plus", 16)} Berita</button><button class="btn sm" data-new="pengumuman">${ic("plus", 16)} Pengumuman</button></div></div>
+  <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Tanggal</th><th>Jenis</th><th>Judul</th><th class="hide-sm">Foto</th><th>Status</th><th></th></tr></thead><tbody>
+  ${rows.map((k) => `<tr><td style="white-space:nowrap">${tglID(k.tanggal)}${k.waktu ? `<div class="small muted">${esc(k.waktu)}</div>` : ""}</td><td><span class="badge ${k.jenis === "kegiatan" ? "masuk" : k.jenis === "pengumuman" ? "publik" : "bendahara"}">${JENIS_KONTEN[k.jenis] || esc(k.jenis)}</span></td>
+    <td><b>${esc(k.judul)}</b><div class="small muted" style="max-width:520px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(k.isi)}</div></td>
+    <td class="hide-sm">${k.foto.length ? `<span class="clip">${ic("image", 14)} 1</span>` : `<span class="muted small">-</span>`}</td>
+    <td>${k.tampil ? `<span class="badge masuk">Tampil</span>` : `<span class="badge off">Draf</span>`}</td>
+    <td><div class="actions">${isAdmin() || k.dibuat_oleh === S.me.username ? `<button class="btn icon sm" data-ked="${esc(k.id)}" title="Ubah">${ic("edit", 16)}</button>` : ""}${isAdmin() ? `<button class="btn icon sm danger" data-kdel="${esc(k.id)}" title="Hapus">${ic("trash", 16)}</button>` : ""}</div></td></tr>`).join("") || `<tr><td colspan="6" class="empty">Belum ada konten.</td></tr>`}
+  </tbody></table></div></div>`;
+  const reload = () => viewKonten(v);
+  const form = (k) => {
+    const isNew = !k.id;
+    let fotoBaru = null, hapusFoto = false;
+    const m = modal(`<form id="kf"><div class="hd"><h3>${isNew ? "Tambah" : "Ubah"} ${JENIS_KONTEN[k.jenis]}</h3><button type="button" class="btn icon sm" data-close>&times;</button></div><div class="bd">
+      <div class="row2"><label class="f"><span>Jenis</span><select name="jenis">${Object.entries(JENIS_KONTEN).map(([a, b]) => `<option value="${a}" ${a === k.jenis ? "selected" : ""}>${b}</option>`).join("")}</select></label>
+      <label class="f"><span>Tanggal *</span><input type="date" name="tanggal" required value="${esc(k.tanggal || today())}"></label></div>
+      <label class="f"><span>Judul *</span><input name="judul" required maxlength="150" value="${esc(k.judul || "")}" placeholder="${k.jenis === "kegiatan" ? "mis. Kajian rutin Ahad pagi" : "mis. Pengumuman jadwal sholat Idul Adha"}"></label>
+      <label class="f"><span>Waktu / jam (opsional)</span><input name="waktu" maxlength="60" value="${esc(k.waktu || "")}" placeholder="mis. Ba'da Subuh / 19.30 WIB"></label>
+      <label class="f"><span>Isi</span><textarea name="isi" rows="7" maxlength="5000">${esc(k.isi || "")}</textarea></label>
+      <div class="f"><span style="display:block;font-weight:600;font-size:13px;margin-bottom:6px;color:var(--ink-2)">Foto (opsional, 1 foto)</span>
+        <div class="files" id="kfoto"></div>
+        <div style="margin-top:8px"><button type="button" class="btn sm" id="kpick">${ic("image", 16)} Pilih foto</button><input type="file" id="kin" accept="image/*" class="hidden"></div></div>
+      <label class="check"><input type="checkbox" name="tampil" ${k.tampil === false ? "" : "checked"}> Tampilkan di beranda website</label>
+      <div id="e"></div></div>
+      <div class="ft"><button type="button" class="btn" data-close>Batal</button><button class="btn primary" id="ksave">Simpan</button></div></form>`, { wide: true });
+    const f = $("#kf", m.el);
+    const draw = () => {
+      const has = fotoBaru || (k.foto?.length && !hapusFoto);
+      $("#kfoto", m.el).innerHTML = has ? `<div class="file ${fotoBaru ? "new" : ""}"><div class="th">${fotoBaru ? `<img src="${fotoBaru.url}" alt="">` : `<span style="color:var(--ink-3)">${ic("image", 30)}</span>`}</div><div class="nm">${esc(fotoBaru ? fotoBaru.nama : k.foto[0].nama)}</div><button type="button" class="x" id="kx">&times;</button></div>` : "";
+      const x = $("#kx", m.el); if (x) x.onclick = () => { if (fotoBaru) fotoBaru = null; else hapusFoto = true; draw(); };
+    };
+    draw();
+    $("#kpick", m.el).onclick = () => $("#kin", m.el).click();
+    $("#kin", m.el).onchange = async () => {
+      const file = $("#kin", m.el).files[0]; if (!file) return;
+      try { const img = await compressImage(file); fotoBaru = { nama: file.name, mime: img.type, data: await toBase64(img), url: URL.createObjectURL(img) }; draw(); }
+      catch (err) { toast(errMsg(err), true); }
+    };
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = $("#ksave", m.el); btn.disabled = true; btn.textContent = fotoBaru ? "Mengunggah…" : "Menyimpan…";
+      try {
+        await api("simpanKonten", { data: { id: k.id || "", jenis: f.jenis.value, tanggal: f.tanggal.value, judul: f.judul.value.trim(), waktu: f.waktu.value.trim(), isi: f.isi.value.trim(), tampil: f.tampil.checked,
+          fotoBaru: fotoBaru ? { nama: fotoBaru.nama, mime: fotoBaru.mime, data: fotoBaru.data } : null, hapusFoto } });
+        m.close(); toast("Konten disimpan"); reload();
+      } catch (err) { $("#e", m.el).innerHTML = `<div class="alert err">${esc(errMsg(err))}</div>`; btn.disabled = false; btn.textContent = "Simpan"; }
+    };
+  };
+  $$("[data-new]", v).forEach((b) => (b.onclick = () => form({ jenis: b.dataset.new })));
+  $$("[data-ked]", v).forEach((b) => (b.onclick = () => form(rows.find((k) => k.id === b.dataset.ked))));
+  $$("[data-kdel]", v).forEach((b) => (b.onclick = async () => {
+    const k = rows.find((x) => x.id === b.dataset.kdel);
+    if (!(await confirmBox("Hapus konten?", `"${k.judul}" akan dihapus dari beranda website beserta fotonya.`))) return;
+    try { await api("hapusKonten", { id: k.id }); toast("Konten dihapus"); reload(); } catch (err) { toast(errMsg(err), true); }
+  }));
+}
+
 // ---------- Admin: Kategori ----------
 async function viewKategori(v) {
   const d = await loadData();
@@ -923,8 +991,8 @@ async function viewPengguna(v) {
     <b>Hak akses:</b>
     <ul style="margin:8px 0 0;padding-left:20px;color:var(--ink-2)">
       <li><span class="badge admin">Admin</span> semua fitur: input, ubah &amp; hapus semua transaksi, kelola kategori, pengguna, pengaturan, dan melihat riwayat aktivitas.</li>
-      <li><span class="badge bendahara">Bendahara</span> boleh input pemasukan/pengeluaran dan lampiran, hanya boleh mengubah transaksi yang ia input sendiri, tidak bisa menghapus.</li>
-      <li><span class="badge jamaah">Jamaah</span> hanya bisa melihat data, laporan, dan lampiran. Jika "akses publik" aktif di Pengaturan, jamaah juga bisa melihat tanpa akun.</li>
+      <li><span class="badge bendahara">Bendahara</span> boleh input pemasukan/pengeluaran dan lampiran, serta menulis berita/kegiatan di beranda. Hanya boleh mengubah data yang ia input sendiri, tidak bisa menghapus.</li>
+      <li><span class="badge jamaah">Jamaah</span> hanya bisa melihat data, laporan, dan lampiran. Data kas hanya bisa dilihat setelah login, kecuali admin menyalakan akses publik di Pengaturan.</li>
     </ul></div></div>
   <div class="card"><div class="hd"><h3>Daftar Pengguna (${users.length})</h3><button class="btn primary sm" id="addU">${ic("plus", 16)} Tambah Pengguna</button></div>
   <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Nama</th><th>Username</th><th>Peran</th><th>Status</th><th>Login terakhir</th><th></th></tr></thead><tbody>
@@ -976,18 +1044,41 @@ async function viewPengaturan(v) {
     <label class="f"><span>Kontak takmir (opsional, tampil publik)</span><input name="telepon" value="${esc(s.telepon)}" placeholder="08xx-xxxx-xxxx"></label></div>
     <label class="f"><span>Tautan Google Maps</span><input name="maps_url" value="${esc(s.maps_url)}"></label>
     <hr style="border:0;border-top:1px solid var(--line);margin:8px 0 18px">
+    <h3 style="margin:0 0 12px;font-size:15px">Landing page (beranda website)</h3>
+    <label class="f"><span>Slogan</span><input name="slogan" maxlength="120" value="${esc(s.slogan)}"></label>
+    <label class="f"><span>Deskripsi profil masjid</span><textarea name="deskripsi" rows="4" maxlength="1500">${esc(s.deskripsi)}</textarea></label>
+    <div class="row2"><label class="f"><span>Bank / dompet digital infaq</span><input name="rekening_bank" value="${esc(s.rekening_bank)}" placeholder="mis. BSI"></label>
+    <label class="f"><span>Nomor rekening</span><input name="rekening_nomor" value="${esc(s.rekening_nomor)}" inputmode="numeric"></label></div>
+    <label class="f"><span>Rekening atas nama</span><input name="rekening_atas_nama" value="${esc(s.rekening_atas_nama)}" placeholder="mis. Takmir Masjid Babussalam"></label>
+    <div class="f"><span style="display:block;font-weight:600;font-size:13px;margin-bottom:6px;color:var(--ink-2)">Foto sampul beranda</span>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="small muted" id="sampulInfo">${s.foto_sampul ? "Sudah ada foto sampul." : "Belum ada. Beranda memakai latar hijau bermotif."}</span>
+      <button type="button" class="btn sm" id="sampulPick">${ic("image", 16)} ${s.foto_sampul ? "Ganti foto" : "Unggah foto"}</button>${s.foto_sampul ? `<button type="button" class="btn sm danger" id="sampulDel">Hapus</button>` : ""}
+      <input type="file" id="sampulIn" accept="image/*" class="hidden"></div></div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:8px 0 18px">
     <div class="alert info">Saldo awal adalah saldo kas pada tanggal mulai pencatatan. Transaksi harus bertanggal setelah tanggal ini.</div>
     <div class="row2"><label class="f"><span>Saldo awal (Rp)</span><input name="saldo_awal" inputmode="numeric" value="${fmt(s.saldo_awal)}"></label>
     <label class="f"><span>Per tanggal</span><input name="tanggal_saldo_awal" type="date" required value="${esc(String(s.tanggal_saldo_awal || "").slice(0, 10))}"></label></div>
-    <label class="check" style="margin:6px 0 4px"><input type="checkbox" name="akses_publik" ${/^(ya|yes|true|1)$/i.test(String(s.akses_publik)) ? "checked" : ""}> Jamaah boleh melihat dashboard, transaksi, dan laporan tanpa login</label>
+    <label class="check" style="margin:6px 0 4px"><input type="checkbox" name="akses_publik" ${/^(ya|yes|true|1)$/i.test(String(s.akses_publik)) ? "checked" : ""}> Data keuangan boleh dilihat tanpa login (biarkan kosong agar kas hanya untuk pengurus)</label>
     <div id="e"></div></div>
     <div class="ft"><button class="btn primary">Simpan Pengaturan</button></div></form></div>`;
   const f = $("#sf");
+  const sampul = async (foto) => {
+    try { await api("simpanSampul", { foto }); toast(foto ? "Foto sampul disimpan" : "Foto sampul dihapus"); viewPengaturan(v); }
+    catch (err) { toast(errMsg(err), true); }
+  };
+  $("#sampulPick").onclick = () => $("#sampulIn").click();
+  $("#sampulIn").onchange = async () => {
+    const file = $("#sampulIn").files[0]; if (!file) return;
+    $("#sampulInfo").textContent = "Mengunggah…";
+    try { const img = await compressImage(file, 2000); await sampul({ nama: file.name, mime: img.type, data: await toBase64(img) }); }
+    catch (err) { toast(errMsg(err), true); $("#sampulInfo").textContent = ""; }
+  };
+  if ($("#sampulDel")) $("#sampulDel").onclick = async () => { if (await confirmBox("Hapus foto sampul?", "Beranda akan kembali memakai latar hijau bermotif.")) sampul(null); };
   f.saldo_awal.oninput = () => (f.saldo_awal.value = fmt(parseNum(f.saldo_awal.value)));
   f.onsubmit = async (e) => {
     e.preventDefault();
     const btn = $(".ft .primary", f); btn.disabled = true;
-    const keys = ["nama_masjid", "alamat", "alamat_lengkap", "nama_bendahara", "nama_ketua", "koordinat", "telepon", "maps_url", "tanggal_saldo_awal"];
+    const keys = ["nama_masjid", "alamat", "alamat_lengkap", "nama_bendahara", "nama_ketua", "koordinat", "telepon", "maps_url", "tanggal_saldo_awal", "slogan", "deskripsi", "rekening_bank", "rekening_nomor", "rekening_atas_nama"];
     const rec = {}; keys.forEach((k) => (rec[k] = f[k].value.trim()));
     rec.saldo_awal = parseNum(f.saldo_awal.value);
     rec.akses_publik = f.akses_publik.checked ? "YA" : "TIDAK";

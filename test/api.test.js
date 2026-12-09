@@ -7,13 +7,13 @@ const fail = (r, re) => { assert.strictEqual(r.ok, false, 'harusnya gagal: ' + J
 
 let info = ok(call(ctx, { action: 'info' }));
 assert.strictEqual(info.pengaturan.nama_masjid, 'Masjid Babussalam');
-assert.strictEqual(info.akses_publik, true);
+assert.strictEqual(info.akses_publik, false);
 assert.ok(info.kategori.some(k => k.nama === 'Kotak Amal Jumat'));
 fail(call(ctx, { action: 'login', username: 'admin', password: 'salah' }), /salah/);
 const admin = ok(call(ctx, { action: 'login', username: 'Admin', password: 'admin123' })).token;
 
 // pengaturan: saldo awal
-ok(call(ctx, { action: 'simpanPengaturan', token: admin, data: { saldo_awal: 1000000, tanggal_saldo_awal: '2026-10-31', nama_ketua: 'Pak Ketua', nama_bendahara: 'Pak Bendahara' } }));
+ok(call(ctx, { action: 'simpanPengaturan', token: admin, data: { akses_publik: 'YA', saldo_awal: 1000000, tanggal_saldo_awal: '2026-10-31', nama_ketua: 'Pak Ketua', nama_bendahara: 'Pak Bendahara' } }));
 info = ok(call(ctx, { action: 'info' }));
 assert.strictEqual(info.pengaturan.saldo_awal, 1000000);
 assert.strictEqual(info.pengaturan.nama_ketua, 'Pak Ketua');
@@ -78,7 +78,7 @@ ok(call(ctx, { action: 'simpanPengaturan', token: admin, data: { akses_publik: '
 fail(call(ctx, { action: 'transaksi' }), /login/);
 ok(call(ctx, { action: 'transaksi', token: j }));
 info = ok(call(ctx, { action: 'info' }));
-assert.strictEqual(info.akses_publik, false); assert.strictEqual(info.pengaturan.saldo_awal, 1000000);
+assert.strictEqual(info.akses_publik, false); assert.ok(!('saldo_awal' in info.pengaturan)); // disembunyikan saat tidak publik
 
 // hapus (lampiran ikut dibuang), log, ganti password, nonaktif
 ok(call(ctx, { action: 'hapusTransaksi', token: admin, id: bt.id }));
@@ -98,3 +98,38 @@ ok(call(ctx, { action: 'logout', token: admin }));
 fail(call(ctx, { action: 'pengguna', token: admin }), /Sesi berakhir/);
 
 console.log('Semua uji lulus.');
+
+// ===== Landing page & konten =====
+{
+  const ctx2 = createContext(); ctx2.setup();
+  const pub = ok(call(ctx2, { action: 'publik' }));
+  assert.strictEqual(pub.pengaturan.nama_masjid, 'Masjid Babussalam');
+  assert.ok(!('saldo_awal' in pub.pengaturan) && !('foto_sampul' in pub.pengaturan));
+  assert.strictEqual(pub.konten.length, 1);
+  const inf = ok(call(ctx2, { action: 'info' }));
+  assert.strictEqual(inf.akses_publik, false); assert.ok(!('saldo_awal' in inf.pengaturan));
+  fail(call(ctx2, { action: 'transaksi' }), /login/);
+  // tanggal saldo awal default = akhir bulan lalu
+  const a = ok(call(ctx2, { action: 'login', username: 'admin', password: 'admin123' })).token;
+  const st = ok(call(ctx2, { action: 'pengaturan', token: a }));
+  assert.match(st.tanggal_saldo_awal, /^\d{4}-\d{2}-(28|29|30|31)$/);
+  const png = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64');
+  const k = ok(call(ctx2, { action: 'simpanKonten', token: a, data: { jenis: 'kegiatan', judul: 'Kajian Ahad pagi', tanggal: '2026-12-13', waktu: 'Ba\'da Subuh', isi: 'Kajian tafsir', fotoBaru: { mime: 'image/png', data: png, nama: 'k.png' } } }));
+  ok(call(ctx2, { action: 'simpanKonten', token: a, data: { jenis: 'berita', judul: 'Draft', tanggal: '2026-12-13', tampil: false } }));
+  fail(call(ctx2, { action: 'simpanKonten', token: a, data: { jenis: 'x', judul: 'a', tanggal: '2026-12-13' } }), /Jenis/);
+  fail(call(ctx2, { action: 'simpanKonten', data: { jenis: 'berita', judul: 'a', tanggal: '2026-12-13' } }), /login/);
+  const pub2 = ok(call(ctx2, { action: 'publik' }));
+  assert.strictEqual(pub2.konten.length, 2); // draft tidak tampil
+  assert.ok(pub2.konten.find(x => x.id === k.id).ada_foto);
+  assert.strictEqual(ok(call(ctx2, { action: 'gambar', id: k.id })).data, png);
+  assert.strictEqual(ok(call(ctx2, { action: 'konten', token: a })).length, 3);
+  // sampul
+  ok(call(ctx2, { action: 'simpanSampul', token: a, foto: { mime: 'image/jpeg', data: png } }));
+  assert.strictEqual(ok(call(ctx2, { action: 'publik' })).pengaturan.ada_sampul, true);
+  assert.strictEqual(ok(call(ctx2, { action: 'gambar', sampul: true })).mime, 'image/jpeg');
+  ok(call(ctx2, { action: 'simpanPengaturan', token: a, data: { rekening_bank: 'BSI', foto_sampul: 'hack' } }));
+  assert.strictEqual(ok(call(ctx2, { action: 'gambar', sampul: true })).mime, 'image/jpeg');
+  ok(call(ctx2, { action: 'hapusKonten', token: a, id: k.id }));
+  fail(call(ctx2, { action: 'gambar', id: k.id }), /tidak ditemukan/);
+  console.log('Uji landing page lulus.');
+}

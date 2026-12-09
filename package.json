@@ -1,0 +1,9 @@
+{
+  "name": "masjid-babussalam",
+  "private": true,
+  "description": "Keuangan Masjid Babussalam: GitHub Pages + Google Sheets + Google Apps Script",
+  "scripts": {
+    "test": "node test/api.test.js",
+    "dev": "node test/dev-server.js"
+  }
+}
